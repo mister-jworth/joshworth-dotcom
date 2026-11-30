@@ -15,7 +15,7 @@ export async function GET() {
       (out[r.post_type] ||= {})[r.slug] = r.n;
     }
     return Response.json(out, {
-      headers: { 'Cache-Control': 's-maxage=60, stale-while-revalidate=300' },
+      headers: { 'Cache-Control': 's-maxage=10800, stale-while-revalidate=86400' },
     });
   } catch {
     return Response.json({ posts: {}, projects: {} });

@@ -55,9 +55,15 @@ export default function CommentSection({ type, slug, migrated = [] }) {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    // Comment list is CDN-cached; the anti-spam token must be fresh, so it
+    // comes from its own uncached endpoint that never touches the database.
     fetch(`/api/comments?type=${type}&slug=${encodeURIComponent(slug)}`)
       .then((r) => r.json())
-      .then(setData)
+      .then(({ comments }) => setData((d) => ({ ...d, comments: comments || [] })))
+      .catch(() => {});
+    fetch('/api/comments/token', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then(({ ts, token }) => setData((d) => ({ ...d, ts, token })))
       .catch(() => {});
   }, [type, slug]);
 

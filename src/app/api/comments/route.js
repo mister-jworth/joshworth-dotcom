@@ -1,7 +1,6 @@
 import {
   sql,
   ensureSchema,
-  signTimestamp,
   verifyToken,
   hashIp,
   dbDiagnostics,
@@ -14,16 +13,19 @@ const MAX_NAME = 80;
 const MAX_LINKS = 3;
 const MAX_PER_HOUR = 5;
 
-/** GET /api/comments?type=posts&slug=my-post
- *  Returns approved comments plus a signed timestamp token for the form. */
+// Approved comments change rarely (everything is moderated), so let Vercel's
+// CDN serve this for 3 hours. Without it every page view woke the Neon
+// database and kept it from scaling to zero, burning the free compute
+// allowance. The form's anti-spam token lives in ./token/route.js, uncached.
+const CACHE = { 'Cache-Control': 's-maxage=10800, stale-while-revalidate=86400' };
+
+/** GET /api/comments?type=posts&slug=my-post → { comments } (approved only) */
 export async function GET(req) {
   const { searchParams } = new URL(req.url);
   const type = searchParams.get('type');
   const slug = searchParams.get('slug');
-  const ts = Date.now();
-  const token = signTimestamp(ts);
   if (!type || !slug) {
-    return Response.json({ comments: [], ts, token });
+    return Response.json({ comments: [] });
   }
   try {
     await ensureSchema();
@@ -32,10 +34,10 @@ export async function GET(req) {
       WHERE post_type = ${type} AND slug = ${slug} AND status = 'approved'
       ORDER BY created_at ASC LIMIT 500;
     `;
-    return Response.json({ comments: rows, ts, token });
+    return Response.json({ comments: rows }, { headers: CACHE });
   } catch {
     // DB not provisioned yet — the form still renders; posting will error clearly
-    return Response.json({ comments: [], ts, token });
+    return Response.json({ comments: [] });
   }
 }
 
